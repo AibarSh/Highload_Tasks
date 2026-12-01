@@ -1,0 +1,14 @@
+{
+  "label": "e3_workers3",
+  "mode": "submit",
+  "stages": "2000:5",
+  "start_epoch_ms": 1796112537648,
+  "sent": 10000,
+  "ok": 9738,
+  "errors": 262,
+  "late_sends_over_50ms": 1408,
+  "offered_rps": 2000.0,
+  "achieved_ok_rps": 1947.6,
+  "error_codes": {"RESOURCE_EXHAUSTED": 96, "UNAVAILABLE": 166},
+  "latency_ms": {"mean": 1212.488, "p50": 1276.797, "p90": 2222.935, "p95": 2358.996, "p99": 2553.454, "p999": 2656.613, "max": 2681.074}
+}

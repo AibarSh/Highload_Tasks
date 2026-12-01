@@ -1,0 +1,8 @@
+e2_cacheoff_1000: ok_rps 1000.0 err 0 {} p50 0.964 p95 1.679 p99 4.519 db_xacts 36780
+e2_cacheoff_2000: ok_rps 2000.0 err 0 {} p50 0.731 p95 2.446 p99 6.987 db_xacts 73304
+e2_cacheoff_3000: ok_rps 3000.0 err 0 {} p50 0.731 p95 3.635 p99 8.861 db_xacts 108776
+e2_cacheoff_4000: ok_rps 4000.0 err 0 {} p50 1.324 p95 10.382 p99 23.85 db_xacts 144400
+e2_cacheon_1000: ok_rps 1000.0 err 0 {} p50 0.964 p95 1.521 p99 3.425 db_xacts 12607
+e2_cacheon_2000: ok_rps 2000.0 err 0 {} p50 0.791 p95 3.292 p99 32.099 db_xacts 20738
+e2_cacheon_3000: ok_rps 3000.0 err 0 {} p50 0.717 p95 2.81 p99 7.714 db_xacts 26953
+e2_cacheon_4000: ok_rps 4000.0 err 0 {} p50 0.856 p95 5.089 p99 14.537 db_xacts 49032

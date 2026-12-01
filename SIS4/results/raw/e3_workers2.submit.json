@@ -1,0 +1,14 @@
+{
+  "label": "e3_workers2",
+  "mode": "submit",
+  "stages": "2000:5",
+  "start_epoch_ms": 1796112465942,
+  "sent": 10000,
+  "ok": 9809,
+  "errors": 191,
+  "late_sends_over_50ms": 1979,
+  "offered_rps": 2000.0,
+  "achieved_ok_rps": 1961.8,
+  "error_codes": {"DEADLINE_EXCEEDED": 191},
+  "latency_ms": {"mean": 1177.742, "p50": 1179.563, "p90": 1718.401, "p95": 1823.581, "p99": 1935.199, "p999": 2053.648, "max": 2044.112}
+}

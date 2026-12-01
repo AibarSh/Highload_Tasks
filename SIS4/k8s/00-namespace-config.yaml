@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Namespace
+metadata: { name: notification }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: sis4-config, namespace: notification }
+data:
+  BUS: "kafka"
+  KAFKA_BOOTSTRAP: "kafka:9092"
+  TOPIC: "notification-events"
+  GROUP: "workers"
+  REDIS_HOST: "redis"
+  PG_HOST: "postgres"
+  PG_DB: "sis4"
+  PG_USER: "sis4"
+  DB_POOL_SIZE: "16"
+  MAX_INFLIGHT: "256"
+  PROVIDER_CONCURRENCY: "32"
+  BREAKER_ENABLED: "true"
+  SERVE_STALE: "true"
+  CACHE_ENABLED: "true"
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: sis4-secret, namespace: notification }
+type: Opaque
+stringData:
+  PG_PASSWORD: "change-me"       # demo value; use a real secret store in production

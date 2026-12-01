@@ -1,0 +1,13 @@
+{
+  "label": "e1_async_2000",
+  "mode": "submit",
+  "stages": "2000:12",
+  "sent": 24000,
+  "ok": 24000,
+  "errors": 0,
+  "late_sends_over_50ms": 0,
+  "offered_rps": 2000.0,
+  "achieved_ok_rps": 2000.0,
+  "error_codes": {},
+  "latency_ms": {"mean": 11.775, "p50": 2.088, "p90": 28.503, "p95": 64.194, "p99": 138.964, "p999": 176.240, "max": 194.451}
+}

@@ -1,0 +1,13 @@
+{
+  "label": "e1_sync_3000",
+  "mode": "submit",
+  "stages": "3000:12",
+  "sent": 36000,
+  "ok": 30287,
+  "errors": 5713,
+  "late_sends_over_50ms": 3,
+  "offered_rps": 3000.0,
+  "achieved_ok_rps": 2523.9,
+  "error_codes": {"DEADLINE_EXCEEDED": 120, "RESOURCE_EXHAUSTED": 1618, "UNAVAILABLE": 3975},
+  "latency_ms": {"mean": 650.616, "p50": 638.434, "p90": 1328.380, "p95": 1556.409, "p99": 1787.824, "p999": 1973.903, "max": 2002.330}
+}

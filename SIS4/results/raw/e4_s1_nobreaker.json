@@ -1,0 +1,15 @@
+{
+  "label": "e4_s1_nobreaker",
+  "mode": "submit",
+  "stages": "300:20",
+  "start_epoch_ms": 1796113647566,
+  "sent": 6000,
+  "ok": 6000,
+  "errors": 0,
+  "late_sends_over_50ms": 29,
+  "offered_rps": 300.0,
+  "achieved_ok_rps": 300.0,
+  "error_codes": {},
+  "error_latency_ms": {"p50": NaN, "p95": NaN, "p99": NaN},
+  "latency_ms": {"mean": 70.347, "p50": 3.164, "p90": 133.568, "p95": 566.911, "p99": 1156.435, "p999": 1409.687, "max": 1449.120}
+}

@@ -1,0 +1,104 @@
+# Single-replica demo datastores. Production: managed PostgreSQL (primary + replica, see SIS #3), managed Redis, a 3-broker Kafka cluster.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres, namespace: notification }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          args: ["-c", "max_connections=200", "-c", "shared_buffers=256MB"]
+          env:
+            - { name: POSTGRES_DB, value: sis4 }
+            - { name: POSTGRES_USER, value: sis4 }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: sis4-secret, key: PG_PASSWORD } } }
+          ports: [{ containerPort: 5432 }]
+          resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 2Gi } }
+          readinessProbe: { exec: { command: ["pg_isready", "-U", "sis4"] }, periodSeconds: 5 }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: ["ReadWriteOnce"], resources: { requests: { storage: 10Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: notification }
+spec: { selector: { app: postgres }, ports: [{ port: 5432 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: redis, namespace: notification }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: redis } }
+  template:
+    metadata: { labels: { app: redis } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7
+          args: ["--save", "", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+          ports: [{ containerPort: 6379 }]
+          resources: { requests: { cpu: 200m, memory: 256Mi }, limits: { memory: 640Mi } }
+          readinessProbe: { tcpSocket: { port: 6379 }, periodSeconds: 5 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: redis, namespace: notification }
+spec: { selector: { app: redis }, ports: [{ port: 6379 }] }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: kafka, namespace: notification }
+spec:
+  serviceName: kafka
+  replicas: 1
+  selector: { matchLabels: { app: kafka } }
+  template:
+    metadata: { labels: { app: kafka } }
+    spec:
+      containers:
+        - name: kafka
+          image: apache/kafka:3.7.0
+          env:
+            - { name: KAFKA_NODE_ID, value: "1" }
+            - { name: KAFKA_PROCESS_ROLES, value: "broker,controller" }
+            - { name: KAFKA_LISTENERS, value: "PLAINTEXT://:9092,CONTROLLER://:9093" }
+            - { name: KAFKA_ADVERTISED_LISTENERS, value: "PLAINTEXT://kafka:9092" }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: "CONTROLLER" }
+            - { name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT" }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@localhost:9093" }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false" }
+          ports: [{ containerPort: 9092 }]
+          resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 2Gi } }
+          readinessProbe: { tcpSocket: { port: 9092 }, periodSeconds: 5 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: kafka, namespace: notification }
+spec: { selector: { app: kafka }, ports: [{ port: 9092 }] }
+---
+# 6 partitions = at most 6 workers can consume in parallel; the worker HPA maxReplicas must not exceed this.
+apiVersion: batch/v1
+kind: Job
+metadata: { name: kafka-topics, namespace: notification }
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create
+          image: apache/kafka:3.7.0
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1; do sleep 3; done
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic notification-events --partitions 6 --replication-factor 1
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic notification-events.dlq --partitions 1 --replication-factor 1

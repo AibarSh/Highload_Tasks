@@ -1,0 +1,45 @@
+# Full local stack with a REAL Kafka broker:   docker compose up --build  [--scale worker=3]
+# NOT executed in the environment where SIS #4 was written (no Docker there).
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_USER: sis4, POSTGRES_PASSWORD: sis4, POSTGRES_DB: sis4 }
+    command: ["postgres", "-c", "max_connections=200"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U sis4"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7
+    command: ["redis-server", "--save", "", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+  kafka:
+    image: apache/kafka:3.7.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  kafka-init:
+    image: apache/kafka:3.7.0
+    depends_on: [kafka]
+    entrypoint: ["/bin/sh", "-c", "sleep 10; /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic notification-events --partitions 6 --replication-factor 1; /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic notification-events.dlq --partitions 1 --replication-factor 1"]
+  api:
+    build: { context: ., args: { MVN_ARGS: "-Pkafka -DskipTests" } }
+    depends_on: [postgres, redis, kafka-init]
+    environment: &env
+      BUS: kafka
+      KAFKA_BOOTSTRAP: kafka:9092
+      REDIS_HOST: redis
+      PG_HOST: postgres
+      PG_USER: sis4
+      PG_PASSWORD: sis4
+      MODE: api
+    ports: ["50051:50051", "9090:9090"]
+  worker:
+    build: { context: ., args: { MVN_ARGS: "-Pkafka -DskipTests" } }
+    depends_on: [postgres, redis, kafka-init]
+    environment: { <<: *env, MODE: worker }

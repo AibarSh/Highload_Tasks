@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sis4-api, namespace: notification, labels: { app: sis4-api } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: sis4-api } }
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  template:
+    metadata:
+      labels: { app: sis4-api }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9090", prometheus.io/path: /metrics }
+    spec:
+      terminationGracePeriodSeconds: 40            # > DRAIN_MS (5 s) + GRACE_MS (25 s)
+      containers:
+        - name: api
+          image: sis4/notification:1.0
+          args: []
+          env:
+            - { name: MODE, value: api }
+            - { name: DRAIN_MS, value: "5000" }
+            - { name: GRACE_MS, value: "25000" }
+            - { name: HOSTNAME, valueFrom: { fieldRef: { fieldPath: metadata.name } } }
+          envFrom:
+            - configMapRef: { name: sis4-config }
+            - secretRef: { name: sis4-secret }
+          ports: [{ name: grpc, containerPort: 50051 }, { name: admin, containerPort: 9090 }]
+          resources:
+            requests: { cpu: 500m, memory: 384Mi }       # HPA percentages are relative to the REQUEST
+            limits: { memory: 512Mi }
+          startupProbe: { httpGet: { path: /livez, port: admin }, periodSeconds: 2, failureThreshold: 30 }
+          livenessProbe: { httpGet: { path: /livez, port: admin }, periodSeconds: 10, failureThreshold: 3 }
+          readinessProbe: { httpGet: { path: /readyz, port: admin }, periodSeconds: 3, failureThreshold: 2 }
+          lifecycle: { preStop: { exec: { command: ["sleep", "5"] } } }   # keep serving while endpoints are removed
+---
+# Headless Service: DNS returns every pod IP, so a gRPC client with round_robin spreads RPCs across pods.
+# A normal ClusterIP balances per TCP CONNECTION, and gRPC keeps one long-lived connection -> all traffic would pin to one pod.
+apiVersion: v1
+kind: Service
+metadata: { name: sis4-api, namespace: notification }
+spec:
+  clusterIP: None
+  selector: { app: sis4-api }
+  ports: [{ name: grpc, port: 50051, targetPort: grpc }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: sis4-api-admin, namespace: notification }
+spec:
+  selector: { app: sis4-api }
+  ports: [{ name: admin, port: 9090, targetPort: admin }]

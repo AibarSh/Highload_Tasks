@@ -1,0 +1,32 @@
+# Requires metrics-server (kubectl top pods must work). Percentages are of the CPU *request* in the Deployments.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: sis4-api, namespace: notification }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: sis4-api }
+  minReplicas: 2                       # 2 so one pod can be lost or drained without an outage
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies: [{ type: Percent, value: 100, periodSeconds: 30 }]      # double every 30 s at most
+    scaleDown:
+      stabilizationWindowSeconds: 300                                    # ignore short dips: flapping costs more than idle pods
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: sis4-worker, namespace: notification }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: sis4-worker }
+  minReplicas: 2
+  maxReplicas: 6                       # = number of Kafka partitions: more consumers than partitions would sit idle
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+  behavior:
+    scaleUp: { stabilizationWindowSeconds: 0, policies: [{ type: Pods, value: 2, periodSeconds: 60 }] }
+    scaleDown: { stabilizationWindowSeconds: 600, policies: [{ type: Pods, value: 1, periodSeconds: 120 }] }   # a rebalance pauses consumption: scale down slowly

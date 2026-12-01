@@ -1,0 +1,15 @@
+{
+  "label": "e4_s2_full",
+  "mode": "get",
+  "stages": "500:40",
+  "start_epoch_ms": 1796113223371,
+  "sent": 20000,
+  "ok": 16797,
+  "errors": 3203,
+  "late_sends_over_50ms": 16,
+  "offered_rps": 500.0,
+  "achieved_ok_rps": 419.9,
+  "error_codes": {"DEADLINE_EXCEEDED": 8, "UNAVAILABLE": 3195},
+  "error_latency_ms": {"p50": 1.086, "p95": 202.444, "p99": 277.913},
+  "latency_ms": {"mean": 6.871, "p50": 1.248, "p90": 2.260, "p95": 5.191, "p99": 202.444, "p999": 625.916, "max": 768.896}
+}

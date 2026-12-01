@@ -1,0 +1,12 @@
+# OPTIONAL: scale workers on Kafka consumer LAG (the real "work waiting" signal) instead of CPU. Needs KEDA installed.
+# Not applied by kustomization.yaml. Replace the CPU HPA for sis4-worker with this when KEDA is available (KEDA creates its own HPA).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: { name: sis4-worker-lag, namespace: notification }
+spec:
+  scaleTargetRef: { name: sis4-worker }
+  minReplicaCount: 2
+  maxReplicaCount: 6
+  triggers:
+    - type: kafka
+      metadata: { bootstrapServers: "kafka:9092", consumerGroup: workers, topic: notification-events, lagThreshold: "500" }

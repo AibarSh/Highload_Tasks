@@ -1,0 +1,6 @@
+sis4_worker_dlq_total 5178
+sis4_worker_failed_total 5178
+sis4_worker_retry_scheduled_total 24000
+sis4_worker_sent_total 822
+sis4_provider_calls_total 59196.0
+db_xacts=1315

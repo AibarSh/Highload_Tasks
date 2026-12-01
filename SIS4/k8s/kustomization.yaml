@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace-config.yaml
+  - 10-datastores.yaml
+  - 20-api.yaml
+  - 30-worker.yaml
+  - 40-autoscaling.yaml
+  - 50-pdb.yaml

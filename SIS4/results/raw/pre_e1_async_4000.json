@@ -1,0 +1,13 @@
+{
+  "label": "e1_async_4000",
+  "mode": "submit",
+  "stages": "4000:12",
+  "sent": 48000,
+  "ok": 27136,
+  "errors": 20864,
+  "late_sends_over_50ms": 0,
+  "offered_rps": 4000.0,
+  "achieved_ok_rps": 2261.3,
+  "error_codes": {"RESOURCE_EXHAUSTED": 400, "UNAVAILABLE": 20464},
+  "latency_ms": {"mean": 42.865, "p50": 22.474, "p90": 105.317, "p95": 153.428, "p99": 300.822, "p999": 534.213, "max": 658.425}
+}

@@ -1,176 +1,121 @@
-# Notification Service – SIS #3: Database tuning (PostgreSQL)
+# Notification Service - SIS #4 (scale-out and resilience)
 
-Schema, indexes, `EXPLAIN ANALYZE`, partitioning, a streaming **read replica** and **connection pooling (PgBouncer)** for the
-Notification Service from SIS #1, with a **before/after benchmark (p95 / p99)** and an explanation of every gain.
+Caching, asynchronous processing, resilience patterns, Kubernetes manifests with autoscaling, a load test and a bottleneck analysis.
+**The document to submit is [`REPORT.md`](REPORT.md)** (results, analysis, limits). Raw data: `results/raw/`, tables: `results/summary.md`, charts: `results/charts/`.
 
----
+> Status in one line: code + 41 tests + load tests were **run**; Kafka and Kubernetes (incl. HPA) were **written but not executed** (no broker/cluster in the build environment). The queue used for all measurements is a Redis-Streams stand-in with the same contract.
 
-## 1. What is being tuned (workload taken from SIS #1)
-
-```mermaid
-flowchart LR
-    K1[("Kafka<br/>events")] --> D["Dispatcher"]
-    D -- "1 txn: dedupe + insert delivery + outbox" --> DB[("PostgreSQL<br/>primary")]
-    DB --> R["Outbox relay"]
-    R -- "claim unpublished rows" --> DB
-    R --> K2[("Kafka<br/>channel jobs")]
-    K2 --> W["Email / push workers"]
-    W -- "provider ACK: UPDATE status" --> DB
-    RT["Retry scheduler"] -- "poll due deliveries" --> DB
-    API["Status API<br/>GET /v1/notifications/id"] -- "read" --> RP[("Read replica")]
-    DB -. "streaming WAL" .-> RP
-    MON["Monitoring / reports"] --> RP
-```
-
-| # | Query (script in `bench/`) | Who runs it | Tables | Why it is hot |
-|---|---|---|---|---|
-| 1 | `ingest.sql` – dedupe + insert event, delivery, outbox (one txn) | Dispatcher | events, deliveries, outbox, preferences | every event, 3,000/s at peak |
-| 2 | `update.sql` – provider ACK, `UPDATE … WHERE delivery_id = ?` | Workers | deliveries | every delivery |
-| 3 | `relay.sql` – claim 50 unpublished rows `FOR UPDATE SKIP LOCKED` | Outbox relay | outbox | continuous polling |
-| 4 | `retry.sql` – claim 50 due deliveries | Retry scheduler | deliveries | continuous polling |
-| 5 | `read_status.sql` – `WHERE event_id = ?` | Status API | deliveries | user-facing reads |
-| 6 | `monitor.sql` – status counts for a time window | Dashboards / alerts | deliveries | scans a time range |
-
-## 2. The optimisation ladder (one change per step, same workload every time)
-
-```mermaid
-flowchart LR
-    S0["<b>L0 untuned</b><br/>primary keys only<br/>one big table"] -->|"+ workload indexes<br/>(unique, partial)"| S1["<b>L1 + indexes</b>"]
-    S1 -->|"+ daily range<br/>partitioning"| S2["<b>L2 + partitioning</b>"]
-    S2 -->|"reads go to a<br/>streaming replica"| S3["<b>L3 + read replica</b>"]
-    S3 -->|"clients connect<br/>through PgBouncer"| S4["<b>L4 + connection pooling</b>"]
-```
-
-Separate side experiments: partition-aware reads, 200 concurrent client connections (pooling), connect-per-request cost,
-replication visibility delay, and retention (`DELETE` vs `DROP PARTITION`).
-
-## 3. Schema (S2, final)
-
-```mermaid
-erDiagram
-    preferences {
-        bigint recipient_id PK
-        boolean email_on
-        boolean push_on
-    }
-    notification_events {
-        uuid event_id PK
-        timestamptz accepted_at PK "partition key"
-        bigint recipient_id
-        text channel
-        text payload_ref
-    }
-    deliveries {
-        bigint delivery_id PK
-        timestamptz accepted_at PK "partition key"
-        uuid event_id "UNIQUE with channel + accepted_at"
-        text channel
-        text status "queued, retry, sent, failed"
-        int attempts
-        timestamptz next_attempt_at
-        text provider_id
-        timestamptz updated_at
-    }
-    outbox {
-        bigint id PK
-        timestamptz created_at PK "partition key"
-        bigint delivery_id
-        timestamptz published_at "NULL = not yet relayed"
-    }
-    notification_events ||--o{ deliveries : "event_id (not an FK, see report)"
-    deliveries ||--o| outbox : "delivery_id (not an FK)"
-    preferences ||--o{ notification_events : "recipient_id"
-```
-
-Indexes: `UNIQUE (event_id, channel, accepted_at)` · partial `(next_attempt_at) WHERE status IN ('queued','retry')` ·
-`(accepted_at)` · partial `outbox (id) WHERE published_at IS NULL`. Details and reasons in the report.
-
-## 4. Run it
-
-**Requirements:** PostgreSQL 16 (server + `pgbench` + `pg_basebackup`), PgBouncer ≥ 1.21, Python 3 with `matplotlib` and `psycopg2-binary`, `bc`.
-Run as a normal (non-root) user. About 5 GB of free disk and 4 GB RAM. Everything runs locally; it creates its own clusters under `~/sis3-data`
-(ports 5432 primary, 5433 replica, 6432 PgBouncer) and does not touch an existing installation unless it uses those ports.
-
-```bash
-# Ubuntu/Debian                                   # macOS (Homebrew)
-sudo apt install postgresql-16 pgbouncer bc        # brew install postgresql@16 pgbouncer
-pip install matplotlib psycopg2-binary             # export PGBIN="$(brew --prefix postgresql@16)/bin"
-# on Ubuntu the packages auto-start a default cluster on 5432:  sudo pg_ctlcluster 16 main stop
-
-cd sis3-database-tuning
-./scripts/run_all.sh                               # full experiment, ~20 minutes -> results/
-```
-
-Smaller smoke run (about 8 minutes; `DURATION` must be above 16 s because CPU is sampled between seconds 8 and DURATION-8):
-
-```bash
-N=200000 DURATION=20 DURATION_S0=20 WARMUP=3 HIGH_CLIENTS=60 ./scripts/run_all.sh
-```
-
-If your machine is flaky or you want to run it in pieces, the experiment is split into resumable stages:
-
-```bash
-STAGES="s0 s1"      ./scripts/run_all.sh   # untuned schema, then indexes on the same data  (~9 min)
-STAGES="s2"         ./scripts/run_all.sh   # partitioning + replica + PgBouncer + pooling   (~10 min)
-STAGES="analyze"    ./scripts/run_all.sh   # rebuild results/summary.md and charts from the raw logs
-```
-
-Settings (all overridable as environment variables, see `config.sh`): `N` seeded deliveries (default 2,000,000), `DURATION` (45 s), `DURATION_S0` (180 s),
-`WRITE_CLIENTS` (8), `READ_CLIENTS` (4), `HIGH_CLIENTS` (200), `POOL_SIZE` (20), `PGBIN`, `SIS3_HOME`.
-
-Stop everything afterwards: `./scripts/teardown.sh`.
-
-### Try pieces by hand
-
-```bash
-./scripts/setup_primary.sh                      # start the primary
-createdb -h 127.0.0.1 notif
-psql -h 127.0.0.1 notif -f sql/schema_s0_untuned.sql
-psql -h 127.0.0.1 notif -v n=200000 -v anchor=$(date -u -d 'today 00:00' +%s) -f sql/seed.sql
-psql -h 127.0.0.1 notif -f sql/schema_s1_indexes.sql
-psql -h 127.0.0.1 notif -v n=200000 -v anchor=$(date -u -d 'today 00:00' +%s) -f sql/explain.sql   # query plans
-```
-
-(macOS: replace `date -u -d 'today 00:00' +%s` with `date -u -j -f "%Y-%m-%d %H:%M:%S" "$(date -u +%Y-%m-%d) 00:00:00" +%s`.)
-
-## 5. How a benchmark step works
+## How a request flows
 
 ```mermaid
 sequenceDiagram
-    participant O as run_all.sh
+    participant C as Client
+    participant A as API pod
+    participant R as Redis
+    participant Q as Queue (Kafka / Redis Streams)
+    participant W as Worker pod
     participant DB as PostgreSQL
-    participant W as pgbench writers (8)
-    participant R as pgbench readers (4)
-    O->>DB: create schema variant + seed N rows (deterministic)
-    O->>DB: EXPLAIN (ANALYZE, BUFFERS) for every query
-    O->>W: warm-up 10 s (discarded)
-    O->>R: warm-up 10 s (discarded)
-    par measured run
-        W->>DB: ingest 60% / ack 30% / relay 6% / retry 4%
-    and
-        R->>DB: status read 95% / monitoring 5%
-    end
-    Note over W,R: every transaction is logged with its latency (pgbench -l)
-    O->>O: analyze.py -> p50/p95/p99 per transaction type, tx/s, CPU per process, charts
+    participant P as Provider
+    C->>A: SubmitEvent(event_id, ...)
+    A->>R: GET idem:event_id (fail-open)
+    A->>Q: publish (waits for broker ack)
+    A->>R: SET idem:event_id = fingerprint
+    A-->>C: QUEUED
+    Q->>W: batch of events
+    W->>DB: INSERT ... ON CONFLICT DO NOTHING (one commit per batch)
+    W->>P: send (bulkhead + breaker + retry)
+    P-->>W: ok / error
+    W->>DB: UPDATE status (batch)
+    W->>R: write-through status
+    W->>Q: acknowledge batch (only now)
 ```
 
-* **Closed-loop clients:** each client sends the next transaction as soon as the previous one finishes, so p95/p99 include queueing under load.
-* **Same data:** the seed is deterministic (`md5(n)::uuid`, timestamps spread over 7 days), so duplicate replays hit existing rows and every step starts from the same content.
-* **Durability is never traded for speed:** `synchronous_commit = on` for every measured run (it is only switched off inside the bulk-load seed).
+```mermaid
+flowchart TD
+    G["GetNotification(event_id)"] --> H{"fresh entry in Redis?"}
+    H -- yes --> R1["answer from cache"]
+    H -- no --> S["single-flight: ONE DB query for all concurrent misses"]
+    S --> D{"DB answered?"}
+    D -- yes --> W["store in cache, answer"]
+    D -- "no (down / breaker open / bulkhead full)" --> T{"stale copy exists?"}
+    T -- yes --> ST["answer with stale=true"]
+    T -- no --> U["UNAVAILABLE (fast)"]
+```
 
-## 6. Layout
+## Resilience patterns
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: failure rate >= 50% over the last 50 calls (min 20)
+    OPEN --> HALF_OPEN: after BREAKER_OPEN_MS
+    HALF_OPEN --> CLOSED: probe calls succeed
+    HALF_OPEN --> OPEN: a probe fails
+```
+
+| Pattern | Protects against | Default |
+|---|---|---|
+| Circuit breaker (redis, db, bus, provider) | calling a sick dependency, waiting for its timeouts | 50 % of 50 calls, open 5 s, 3 probes |
+| Bulkhead | a slow dependency taking all threads | DB = pool size, bus 128 |
+| Retry + backoff + jitter | transient errors without retry storms | in-process 2 tries; persisted retries 2 s x 2^n (max 60 s), 5 attempts |
+| Rate limit / in-flight cap | overload becoming a queue of timeouts | `RATE_LIMIT_RPS`, `MAX_INFLIGHT` (256) |
+| Idempotency (Redis + DB key) | duplicates from retries and redelivery | 24 h key |
+| Stale-while-error | DB outage | `SERVE_STALE=true` |
+| DLQ | poison / exhausted messages | `<topic>.dlq` |
+
+## Deployment
+
+```mermaid
+flowchart LR
+    I["Ingress / gRPC client<br/>(round_robin over headless Service)"] --> A1["api pod"] & A2["api pod"] & A3["api pod ..."]
+    A1 & A2 & A3 --> K[("Kafka<br/>6 partitions")]
+    K --> W1["worker pod"] & W2["worker pod"] & W3["worker pod ..."]
+    A1 & A2 & A3 --> RD[("Redis")]
+    W1 & W2 & W3 --> PG[("PostgreSQL")]
+    HA["HPA api: CPU 60%, 2-10"] -.-> A1
+    HW["HPA worker: CPU 70% (or KEDA on Kafka lag), 2-6"] -.-> W1
+```
+
+## Run it
+
+Requirements: JDK 17+, Redis, PostgreSQL 16, a non-root user. In the build sandbox the sources are compiled against OS-packaged jars with `cp.sh`; on your machine `mvn -DskipTests package` should work (the pom was **not** run, because Maven Central was unreachable there).
+
+```bash
+./scripts/local-infra.sh start && ./scripts/local-infra.sh seed        # Redis 6379 (+6380 queue), Postgres 5432/sis4, 200k seed rows
+MODE=all PG_USER=$USER BUS_REDIS_PORT=6380 ./scripts/run.sh            # one process: API + worker; gRPC :50051, admin :9090
+curl localhost:9090/readyz ; curl localhost:9090/metrics | head
+# load a bit
+java -cp "build/classes:$(bash cp.sh)" sis4.load.LoadGen --target 127.0.0.1:50051 --mode submit --stages 500:10 --warmup 3
+```
+
+Tests (41): `ResilienceTest` (breaker, bulkhead, retry, rate limiter, fake clock), `RedisLayerTest` (client, cache, single-flight, queue contract; needs Redis), `PipelineTest` (whole service; needs Redis + PostgreSQL).
+
+Real Kafka + everything in containers: `docker compose up --build --scale worker=3`. Kubernetes: `kubectl apply -k k8s/` (needs metrics-server for the HPA). **Neither was executed here.**
+
+## Configuration (environment variables)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MODE` | all | `api`, `worker` or `all` |
+| `BUS` | redis | `redis` (stand-in) or `kafka` (needs the `kafka` Maven profile) |
+| `CACHE_ENABLED`, `CACHE_FRESH_MS` | true, 10000 | status cache and its fresh window |
+| `SERVE_STALE` | true | serve a stale cached status when the DB is down |
+| `BREAKER_ENABLED` | true | `false` = never open (for experiments) |
+| `SUBMIT_MODE` | async | `sync` = write to the DB inside the request (baseline) |
+| `MAX_INFLIGHT`, `RATE_LIMIT_RPS` | 256, off | load shedding |
+| `PROVIDER_LATENCY_MS`, `PROVIDER_FAIL_RATE`, `PROVIDER_CONCURRENCY` | 20, 0, 32 | simulated provider |
+| `CHAOS_ENABLED` | false | `/chaos?provider_fail=1.0` on the admin port |
+| `PG_HOST/PORT/DB/USER/PASSWORD`, `REDIS_HOST/PORT`, `DB_POOL_SIZE` | local | connections |
+
+## Layout
 
 | Path | Content |
 |---|---|
-| `REPORT.md` | The write-up: analysis of query plans and an explanation of every gain |
-| `config.sh` | All tunables (ports, sizes, durations) |
-| `sql/schema_s0_untuned.sql`, `schema_s1_indexes.sql`, `schema_s2_partitioned.sql` | The three schema variants |
-| `sql/seed.sql` | Deterministic data generator |
-| `sql/explain.sql`, `sql/index_size.sql` | `EXPLAIN ANALYZE` of every query; composite vs partial index comparison |
-| `sql/retention_delete.sql`, `sql/retention_drop.sql` | 7-day retention: `DELETE` vs `DROP PARTITION` |
-| `bench/*.sql` | pgbench transaction scripts (one per workload query) |
-| `scripts/setup_*.sh` | Primary, replica (`pg_basebackup`), PgBouncer (transaction mode) |
-| `scripts/run_all.sh`, `scripts/lib.sh` | Orchestration |
-| `scripts/connect_cost.py`, `scripts/replica_visibility.py` | Connection cost and replication-delay probes |
-| `analysis/analyze.py` | Logs → percentiles, tables, charts |
-| `results/` | Output of the run submitted with this project |
+| `src/main/java/sis4/{api,cache,bus,db,worker,resilience,obs,load}` | service, queue abstraction, cache, workers, patterns, metrics, load generator |
+| `gen/`, `scripts/build.sh` | checked-in generated protobuf/gRPC sources + a no-Maven build script (sandbox style) |
+| `src/kafka/java` | `KafkaEventBus` (**untested**) |
+| `src/test/java/sis4` | 41 tests |
+| `k8s/`, `Dockerfile`, `docker-compose.yml`, `pom.xml` | deployment (**not executed**) |
+| `scripts/e1..e4_*.sh`, `scripts/lib.sh`, `scripts/sampler.py` | the experiments |
+| `analysis/analyze.py`, `analysis/charts.py` | raw data -> `results/summary.md`, `results/charts` |
+| `results/raw` | every raw measurement (JSON summaries, per-second timelines, samples, logs) |

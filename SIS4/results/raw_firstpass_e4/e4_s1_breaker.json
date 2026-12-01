@@ -1,0 +1,14 @@
+{
+  "label": "e4_s1_breaker",
+  "mode": "submit",
+  "stages": "300:20",
+  "start_epoch_ms": 1796112962614,
+  "sent": 6000,
+  "ok": 6000,
+  "errors": 0,
+  "late_sends_over_50ms": 40,
+  "offered_rps": 300.0,
+  "achieved_ok_rps": 300.0,
+  "error_codes": {},
+  "latency_ms": {"mean": 86.628, "p50": 10.590, "p90": 219.132, "p95": 625.916, "p99": 1111.529, "p999": 1587.537, "max": 1646.443}
+}

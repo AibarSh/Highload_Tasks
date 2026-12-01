@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: sis4-worker, namespace: notification, labels: { app: sis4-worker } }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: sis4-worker } }
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 1, maxSurge: 1 } }
+  template:
+    metadata:
+      labels: { app: sis4-worker }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9090", prometheus.io/path: /metrics }
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: worker
+          image: sis4/notification:1.0
+          env:
+            - { name: MODE, value: worker }
+            - { name: DRAIN_MS, value: "1000" }
+            - { name: GRACE_MS, value: "25000" }
+            - { name: HOSTNAME, valueFrom: { fieldRef: { fieldPath: metadata.name } } }
+          envFrom:
+            - configMapRef: { name: sis4-config }
+            - secretRef: { name: sis4-secret }
+          ports: [{ name: admin, containerPort: 9090 }]
+          resources: { requests: { cpu: 500m, memory: 384Mi }, limits: { memory: 512Mi } }
+          startupProbe: { httpGet: { path: /livez, port: admin }, periodSeconds: 2, failureThreshold: 30 }
+          livenessProbe: { httpGet: { path: /livez, port: admin }, periodSeconds: 10, failureThreshold: 3 }
+          readinessProbe: { httpGet: { path: /readyz, port: admin }, periodSeconds: 5 }

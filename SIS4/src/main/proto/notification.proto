@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package notification.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "notification.v1";
+
+// Same contract as SIS #2, with two additions for SIS #4:
+//   * DELIVERY_STATUS_RETRYING (a delivery is parked for retry)
+//   * GetNotificationResponse.stale (answer came from a stale cache entry because the database was unavailable)
+service NotificationService {
+  // Asynchronous: returns as soon as the event is durably accepted by the queue (REST 202). Idempotent on event_id.
+  rpc SubmitEvent(SubmitEventRequest) returns (SubmitEventResponse);
+  rpc GetNotification(GetNotificationRequest) returns (GetNotificationResponse);
+}
+
+enum Channel {
+  CHANNEL_UNSPECIFIED = 0;
+  CHANNEL_EMAIL = 1;
+  CHANNEL_PUSH = 2;
+}
+
+enum DeliveryStatus {
+  DELIVERY_STATUS_UNSPECIFIED = 0;
+  DELIVERY_STATUS_QUEUED = 1;
+  DELIVERY_STATUS_SENT = 2;
+  DELIVERY_STATUS_FAILED = 3;
+  DELIVERY_STATUS_RETRYING = 4;
+}
+
+message SubmitEventRequest {
+  string event_id = 1;      // idempotency key, chosen by the caller
+  string recipient_id = 2;
+  Channel channel = 3;
+  string template_id = 4;
+  map<string, string> data = 5;
+}
+
+message SubmitEventResponse {
+  string event_id = 1;
+  DeliveryStatus status = 2;
+  bool duplicate = 3;
+}
+
+message GetNotificationRequest {
+  string event_id = 1;
+}
+
+message GetNotificationResponse {
+  string event_id = 1;
+  DeliveryStatus status = 2;
+  int32 attempts = 3;
+  google.protobuf.Timestamp updated_at = 4;
+  bool stale = 5;
+}

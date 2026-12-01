@@ -1,0 +1,13 @@
+{
+  "label": "e1_sync_1000",
+  "mode": "submit",
+  "stages": "1000:12",
+  "sent": 12000,
+  "ok": 12000,
+  "errors": 0,
+  "late_sends_over_50ms": 0,
+  "offered_rps": 1000.0,
+  "achieved_ok_rps": 1000.0,
+  "error_codes": {},
+  "latency_ms": {"mean": 8.868, "p50": 2.545, "p90": 20.763, "p95": 41.523, "p99": 105.317, "p999": 190.768, "max": 227.894}
+}

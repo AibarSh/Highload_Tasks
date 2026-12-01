@@ -1,0 +1,9 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: sis4-api, namespace: notification }
+spec: { minAvailable: 1, selector: { matchLabels: { app: sis4-api } } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: sis4-worker, namespace: notification }
+spec: { minAvailable: 1, selector: { matchLabels: { app: sis4-worker } } }

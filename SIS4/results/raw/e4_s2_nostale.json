@@ -1,0 +1,15 @@
+{
+  "label": "e4_s2_nostale",
+  "mode": "get",
+  "stages": "500:40",
+  "start_epoch_ms": 1796113299789,
+  "sent": 20000,
+  "ok": 11047,
+  "errors": 8953,
+  "late_sends_over_50ms": 0,
+  "offered_rps": 500.0,
+  "achieved_ok_rps": 276.2,
+  "error_codes": {"DEADLINE_EXCEEDED": 13, "UNAVAILABLE": 8940},
+  "error_latency_ms": {"p50": 0.984, "p95": 202.444, "p99": 256.749},
+  "latency_ms": {"mean": 1.685, "p50": 1.248, "p90": 2.129, "p95": 3.358, "p99": 8.517, "p999": 54.789, "max": 108.468}
+}

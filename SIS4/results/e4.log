@@ -1,0 +1,7 @@
+e4_s2_full done
+e4_s2_nostale done
+e4_s2_none done
+e4_s3_breaker done
+e4_s3_nobreaker done
+e4_s1_breaker: sent=6000 
+e4_s1_nobreaker: failed=5178 sent=822 

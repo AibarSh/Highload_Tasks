@@ -1,0 +1,13 @@
+{
+  "label": "e2_cacheon_2000",
+  "mode": "get",
+  "stages": "2000:12",
+  "sent": 24000,
+  "ok": 24000,
+  "errors": 0,
+  "late_sends_over_50ms": 0,
+  "offered_rps": 2000.0,
+  "achieved_ok_rps": 2000.0,
+  "error_codes": {},
+  "latency_ms": {"mean": 1.741, "p50": 0.791, "p90": 1.854, "p95": 3.292, "p99": 32.099, "p999": 76.718, "max": 85.557}
+}

@@ -1,0 +1,13 @@
+{
+  "label": "e1_sync_2000",
+  "mode": "submit",
+  "stages": "2000:12",
+  "sent": 24000,
+  "ok": 23800,
+  "errors": 200,
+  "late_sends_over_50ms": 0,
+  "offered_rps": 2000.0,
+  "achieved_ok_rps": 1983.3,
+  "error_codes": {"UNAVAILABLE": 200},
+  "latency_ms": {"mean": 77.971, "p50": 13.973, "p90": 261.884, "p95": 325.619, "p99": 455.946, "p999": 651.203, "max": 1005.836}
+}

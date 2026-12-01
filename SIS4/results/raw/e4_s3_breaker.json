@@ -1,0 +1,15 @@
+{
+  "label": "e4_s3_breaker",
+  "mode": "mixed",
+  "stages": "500:40",
+  "start_epoch_ms": 1796113452406,
+  "sent": 20000,
+  "ok": 20000,
+  "errors": 0,
+  "late_sends_over_50ms": 4,
+  "offered_rps": 500.0,
+  "achieved_ok_rps": 500.0,
+  "error_codes": {},
+  "error_latency_ms": {"p50": NaN, "p95": NaN, "p99": NaN},
+  "latency_ms": {"mean": 21.205, "p50": 1.298, "p90": 4.610, "p95": 202.444, "p99": 412.964, "p999": 613.643, "max": 637.940}
+}
